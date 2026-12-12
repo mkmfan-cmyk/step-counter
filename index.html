@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Walk break step counter</title>
+<meta name="claude:search" content="A phone page for short walk breaks. Press Start, walk, and a big ring fills toward a 100-step goal, with a cheer when you pass it. It keeps a log of today's walks and past days. Also called a pedometer or step tracker.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1716);--ink:light-dark(#10201e,#e9f3f1);--soft:light-dark(#4b5f5c,#a9bdb9);--teal:light-dark(#0f766e,#2dd4bf);--band:light-dark(#e7f5f2,#12302c);--sun:light-dark(#e07800,#ffad42);--line:light-dark(#d5e4e1,#24413d);--btn:light-dark(#0f766e,#14b8a6);--btnink:light-dark(#fff,#04201c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:560px;margin:0 auto;padding:18px 16px 40px}
+h1{font:700 32px/1.05 'Space Grotesk',system-ui,sans-serif;margin:4px 0 4px}
+h2{font:700 20px/1.2 'Space Grotesk',system-ui,sans-serif;margin:28px 0 8px}
+p{margin:6px 0}.muted{color:var(--soft);font-size:14px}
+.hero{background:var(--band);border-radius:22px;padding:18px 16px 20px;margin-top:12px;text-align:center}
+.ring{position:relative;width:min(78vw,300px);aspect-ratio:1;margin:6px auto 10px}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:14}
+#track{stroke:var(--line)}#arc{stroke:var(--teal);stroke-linecap:round;transition:stroke-dashoffset .3s}
+.done #arc{stroke:var(--sun)}
+.num{position:absolute;inset:0;display:grid;place-content:center}
+#count{font:700 76px/1 'Space Grotesk',system-ui,sans-serif}
+#of{color:var(--soft);font-size:15px}
+#cheer{font:700 22px/1.2 'Space Grotesk',system-ui,sans-serif;color:var(--sun);min-height:28px;margin:4px 0}
+.done .ring{animation:pop .6s ease}
+@keyframes pop{50%{transform:scale(1.06)}}
+@media(prefers-reduced-motion:reduce){.done .ring{animation:none}#arc{transition:none}}
+button{font:600 17px/1 Inter,system-ui,sans-serif;min-height:48px;border-radius:14px;border:2px solid var(--btn);background:transparent;color:var(--ink);padding:0 16px;cursor:pointer}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+#go{width:100%;min-height:68px;font-size:22px;background:var(--btn);color:var(--btnink);margin-top:6px}
+#go.stop{background:var(--sun);border-color:var(--sun);color:#1b1100}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+.row button{flex:1 1 90px}
+#mode{font-size:14px;color:var(--soft);margin-top:10px}
+.note{border-left:4px solid var(--sun);padding:8px 12px;background:var(--band);border-radius:8px;margin-top:14px;font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0 6px}
+.stats div{border-top:3px solid var(--teal);padding-top:6px}
+.stats b{display:block;font:700 30px/1.1 'Space Grotesk',system-ui,sans-serif}
+.stats span{font-size:13px;color:var(--soft)}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+li .ok{color:var(--teal);font-weight:600}
+.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:var(--teal)}
+.pace{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px;font-size:15px}
+.pace button{min-width:48px;padding:0}
+[hidden]{display:none!important}
+</style></head><body>
+<main>
+<h1>Walk break</h1>
+<p class="muted">Press Start, walk, and aim for 100 steps. Keep this page open with the screen on while you walk.</p>
+
+<section class="hero" id="hero">
+  <div class="ring"><svg viewBox="0 0 120 120"><circle id="track" cx="60" cy="60" r="52"/><circle id="arc" cx="60" cy="60" r="52"/></svg>
+    <div class="num"><div id="count">0</div><div id="of">of 100 steps</div></div></div>
+  <div id="cheer" aria-live="polite"></div>
+  <button id="go">Start walk</button>
+  <div class="row"><button id="minus" aria-label="Take off 10 steps">−10</button><button id="plus" aria-label="Add 10 steps">+10</button></div>
+  <div class="pace" id="paceBox" hidden><button id="pdown" aria-label="Slower pace">−</button><span id="paceTxt">100 steps a minute</span><button id="pup" aria-label="Faster pace">+</button></div>
+  <div id="mode"></div>
+</section>
+<div class="note" id="note" hidden></div>
+
+<h2>Today</h2>
+<div class="stats"><div><b id="sWalks">0</b><span>walks</span></div><div><b id="sHit">0</b><span>reached 100</span></div><div><b id="sSteps">0</b><span>steps in all</span></div></div>
+<ul id="today"></ul>
+<p class="muted" id="emptyToday">No walks yet today. Your next reminder is a good time.</p>
+
+<h2>Past days</h2>
+<ul id="past"></ul>
+<p class="muted" id="emptyPast">Past days show here.</p>
+</main>
+<script>
+{
+const GOAL = 100;               // RATIFIED: 100 steps per walk
+// Step detection settings. All PLACEHOLDER first guesses, to be tuned after real walks.
+const SMOOTH = 0.25;            // low-pass weight on new acceleration samples (0..1)
+const BASE = 0.02;              // how fast the slow "resting" level follows the signal
+const PEAK = 1.1;               // m/s² above the resting level that counts as a footfall
+const RESET = 0.3;              // m/s²: signal must drop below this before the next step can count
+const MIN_GAP = 280;            // ms: fastest allowed time between two steps
+const KEY = 'walkSteps.v1';
+const $ = id => document.getElementById(id);
+const C = 2 * Math.PI * 52;
+$('arc').style.strokeDasharray = C;
+
+let data = {days:{}};
+try { data = JSON.parse(localStorage.getItem(KEY)) || data; } catch(e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch(e) {} };
+const dayKey = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const hhmm = d => d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+
+let walking = false, sensorSteps = 0, offset = 0, mode = 'sensor', startedAt = 0, timer = null, gotMotion = false, cheered = false;
+let pace = 100;                 // PLACEHOLDER: steps per minute for timer mode, adjustable on the page
+let smooth = null, base = null, armed = true, lastStep = 0, wake = null;
+
+function steps(){
+  const raw = mode === 'sensor' ? sensorSteps : Math.floor((Date.now() - startedAt) / 60000 * pace);
+  return Math.max(0, raw + offset);
+}
+function draw(){
+  const n = walking ? steps() : (last ? last : 0);
+  $('count').textContent = n;
+  $('arc').style.strokeDashoffset = C * (1 - Math.min(n, GOAL) / GOAL);
+  const done = n >= GOAL;
+  $('hero').classList.toggle('done', done);
+  if (done && walking && !cheered){ cheered = true; $('cheer').textContent = '100 steps! Lovely walk.'; try{navigator.vibrate && navigator.vibrate([120,80,120]);}catch(e){} }
+  if (!done && walking) $('cheer').textContent = '';
+}
+let last = 0;
+
+function onMotion(e){
+  const a = e.accelerationIncludingGravity;
+  if (!a || a.x == null) return;
+  gotMotion = true;
+  const m = Math.sqrt(a.x*a.x + a.y*a.y + a.z*a.z);
+  smooth = smooth == null ? m : smooth + SMOOTH * (m - smooth);
+  base = base == null ? m : base + BASE * (smooth - base);
+  const lift = smooth - base, now = Date.now();
+  if (armed && lift > PEAK && now - lastStep > MIN_GAP){ sensorSteps++; lastStep = now; armed = false; draw(); }
+  else if (lift < RESET) armed = true;
+}
+
+async function keepAwake(){
+  try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch(e) { wake = null; }
+}
+document.addEventListener('visibilitychange', () => { if (walking && document.visibilityState === 'visible') keepAwake(); });
+
+function useTimer(why){
+  mode = 'pace';
+  $('paceBox').hidden = false;
+  $('mode').textContent = 'Timer mode: steps are worked out from your walking time.';
+  $('note').hidden = false;
+  $('note').textContent = why;
+}
+
+async function start(){
+  // iPhone asks for motion permission; it must be requested inside this tap.
+  let allowed = true;
+  try {
+    if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function'){
+      allowed = (await DeviceMotionEvent.requestPermission()) === 'granted';
+    }
+  } catch(e) { allowed = false; }
+  walking = true; sensorSteps = 0; offset = 0; cheered = false; gotMotion = false; startedAt = Date.now();
+  smooth = base = null; armed = true; lastStep = 0; mode = 'sensor';
+  $('paceBox').hidden = true; $('note').hidden = true; $('cheer').textContent = '';
+  $('go').textContent = 'Stop walk'; $('go').classList.add('stop');
+  $('mode').textContent = 'Listening to your phone\'s motion sensor…';
+  keepAwake();
+  if (allowed && 'DeviceMotionEvent' in window) window.addEventListener('devicemotion', onMotion);
+  setTimeout(() => {
+    if (!walking || mode !== 'sensor') return;
+    if (gotMotion) $('mode').textContent = 'Counting with your motion sensor. Keep the screen on.';
+    else useTimer(allowed ? 'This page can\'t read your phone\'s motion sensor here, so it is counting by time instead. Walk at your normal pace; use +10 or −10 if it runs ahead or behind.' : 'Motion access wasn\'t allowed, so it is counting by time instead.');
+  }, 2000);
+  timer = setInterval(draw, 500);
+  draw();
+}
+function stop(){
+  const n = steps();
+  walking = false; clearInterval(timer);
+  window.removeEventListener('devicemotion', onMotion);
+  try { wake && wake.release(); } catch(e) {} wake = null;
+  last = n;
+  $('go').textContent = 'Start walk'; $('go').classList.remove('stop');
+  $('mode').textContent = '';
+  if (n > 0){
+    const d = new Date(startedAt), k = dayKey(d);
+    (data.days[k] = data.days[k] || []).push({t: d.getTime(), s: n, m: mode});
+    save();
+    $('cheer').textContent = n >= GOAL ? 'Saved. ' + n + ' steps, goal reached.' : 'Saved. ' + n + ' steps.';
+  }
+  render(); draw();
+}
+$('go').onclick = () => walking ? stop() : start();
+$('plus').onclick = () => { if (walking) offset += 10; else last += 10; draw(); };
+$('minus').onclick = () => { if (walking) offset -= 10; else last = Math.max(0, last - 10); draw(); };
+$('pup').onclick = () => { pace = Math.min(140, pace + 5); $('paceTxt').textContent = pace + ' steps a minute'; draw(); };
+$('pdown').onclick = () => { pace = Math.max(60, pace - 5); $('paceTxt').textContent = pace + ' steps a minute'; draw(); };
+
+function render(){
+  const k = dayKey(new Date()), today = data.days[k] || [];
+  $('sWalks').textContent = today.length;
+  $('sHit').textContent = today.filter(w => w.s >= GOAL).length;
+  $('sSteps').textContent = today.reduce((a, w) => a + w.s, 0);
+  $('emptyToday').hidden = today.length > 0;
+  $('today').innerHTML = today.slice().reverse().map(w =>
+    '<li><span>' + hhmm(new Date(w.t)) + (w.m === 'pace' ? ' <span class="muted">(timer)</span>' : '') + '</span><span class="' + (w.s >= GOAL ? 'ok' : '') + '">' + Number(w.s) + ' steps</span></li>').join('');
+  const past = Object.keys(data.days).filter(d => d < k).sort().reverse().slice(0, 14);
+  $('emptyPast').hidden = past.length > 0;
+  $('past').innerHTML = past.map(d => {
+    const w = data.days[d], hit = w.filter(x => x.s >= GOAL).length;
+    const label = new Date(d + 'T12:00').toLocaleDateString([], {weekday:'short', day:'numeric', month:'short'});
+    return '<li><span>' + label + '<div class="bar" style="width:140px"><i style="width:' + Math.min(100, hit / 13 * 100) + '%"></i></div></span><span>' + hit + ' of ' + w.length + ' walks hit 100</span></li>';
+  }).join('');
+}
+if (!('DeviceMotionEvent' in window) || !('ontouchstart' in window)){
+  $('note').hidden = false;
+  $('note').textContent = 'This looks like a computer, so there\'s no motion sensor. Open this page on your phone for your walks. The +10 and −10 buttons still work here.';
+}
+render(); draw();
+}
+</script>
+</body></html>
