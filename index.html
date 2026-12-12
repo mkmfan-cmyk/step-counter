@@ -81,6 +81,8 @@ const PEAK = 1.1;               // m/s² above the resting level that counts as 
 const RESET = 0.3;              // m/s²: signal must drop below this before the next step can count
 const MIN_GAP = 280;            // ms: fastest allowed time between two steps
 const KEY = 'walkSteps.v1';
+const SHEET_URL = '';           // web address of the step log (filled in once it is set up)
+const SENT = 'walkSteps.sent.v1';
 const $ = id => document.getElementById(id);
 const C = 2 * Math.PI * 52;
 $('arc').style.strokeDasharray = C;
@@ -169,7 +171,7 @@ function stop(){
   if (n > 0){
     const d = new Date(startedAt), k = dayKey(d);
     (data.days[k] = data.days[k] || []).push({t: d.getTime(), s: n, m: mode});
-    save();
+    save(); sync();
     $('cheer').textContent = n >= GOAL ? 'Saved. ' + n + ' steps, goal reached.' : 'Saved. ' + n + ' steps.';
   }
   render(); draw();
@@ -200,7 +202,29 @@ if (!('DeviceMotionEvent' in window) || !('ontouchstart' in window)){
   $('note').hidden = false;
   $('note').textContent = 'This looks like a computer, so there\'s no motion sensor. Open this page on your phone for your walks. The +10 and −10 buttons still work here.';
 }
-render(); draw();
+
+// Send each saved walk to the step log. Walks that can't be sent (offline) wait here and go next time.
+let sent = {};
+try { sent = JSON.parse(localStorage.getItem(SENT)) || {}; } catch(e) {}
+let syncing = false;
+async function sync(){
+  if (!SHEET_URL || syncing) return;
+  syncing = true;
+  try {
+    const all = [].concat(...Object.values(data.days));
+    for (const w of all){
+      const id = 'w' + w.t;
+      if (sent[id]) continue;
+      try {
+        await fetch(SHEET_URL, {method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain'}, body: JSON.stringify({id, t: w.t, s: w.s, m: w.m})});
+        sent[id] = 1; try { localStorage.setItem(SENT, JSON.stringify(sent)); } catch(e) {}
+      } catch(e) { break; }
+    }
+  } finally { syncing = false; }
+}
+window.addEventListener('online', sync);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+render(); draw(); sync();
 }
 </script>
 </body></html>
